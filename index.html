@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Cash-Flow Dashboard</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    /* ── TOKENS ── */
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1a1d27;
+      --card:      #20243a;
+      --accent:    #6c63ff;
+      --accent2:   #00d4aa;
+      --danger:    #ff4d6d;
+      --warn-bg:   #3a1520;
+      --text:      #e2e8f0;
+      --muted:     #8892a4;
+      --border:    #2d324a;
+      --radius:    14px;
+      --font-head: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-head);
+      min-height: 100vh;
+    }
+
+    /* ── WARN BANNER ── */
+    #warnBanner {
+      display: none;
+      background: var(--warn-bg);
+      border-bottom: 2px solid var(--danger);
+      color: var(--danger);
+      text-align: center;
+      padding: 12px 20px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      letter-spacing: 0.02em;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.7} }
+
+    /* ── HEADER ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p { color: var(--muted); font-size: 0.85rem; }
+
+    .header-actions { display:flex; gap:10px; flex-wrap:wrap; }
+
+    /* ── CURRENCY TOGGLE ── */
+    #currencyToggle {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    #currencyToggle:hover { background: var(--border); }
+
+    /* ── DOWNLOAD BUTTON ── */
+    #downloadBtn {
+      background: linear-gradient(135deg, var(--accent), #9c94ff);
+      border: none;
+      color: #fff;
+      padding: 8px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 700;
+      transition: opacity 0.2s;
+    }
+    #downloadBtn:hover { opacity: 0.85; }
+
+    /* ── MAIN LAYOUT ── */
+    main { max-width: 1100px; margin: 0 auto; padding: 28px 20px; display: grid; gap: 22px; }
+
+    /* ── CARDS ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 18px;
+    }
+
+    /* ── SALARY FORM ── */
+    .salary-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 180px; }
+    label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    input[type="number"], input[type="text"] {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+    }
+    input:focus { border-color: var(--accent); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent2), #00b899);
+      border: none;
+      color: #000;
+      padding: 10px 22px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: opacity 0.2s;
+    }
+    .btn-primary:hover { opacity: 0.85; }
+
+    /* ── ERROR ── */
+    .error-msg {
+      color: var(--danger);
+      font-size: 0.82rem;
+      margin-top: 8px;
+      min-height: 18px;
+      font-weight: 500;
+    }
+
+    /* ── STATS ROW ── */
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+    .stat-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .stat-box .label { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat-box .value { font-size: 1.7rem; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .stat-box.salary .value  { color: var(--accent2); }
+    .stat-box.expenses .value { color: #f97316; }
+    .stat-box.balance .value  { color: var(--accent); }
+    .stat-box.balance.low .value { color: var(--danger) !important; }
+
+    /* ── ADD EXPENSE ── */
+    .expense-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+
+    /* ── EXPENSE TABLE ── */
+    .table-wrap { overflow-x: auto; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--card); }
+
+    .empty-msg { color: var(--muted); text-align: center; padding: 32px; font-size: 0.9rem; }
+
+    /* ── DELETE BUTTON ── */
+    .del-btn {
+      background: none;
+      border: 1px solid var(--danger);
+      color: var(--danger);
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      transition: background 0.2s;
+    }
+    .del-btn:hover { background: var(--danger); color: #fff; }
+
+    /* ── CHART ── */
+    .chart-wrap { max-width: 320px; margin: 0 auto; position: relative; }
+    #noChartMsg { color: var(--muted); text-align: center; padding: 40px; font-size: 0.9rem; display: block; }
+
+    /* ── GRID LAYOUT ── */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    @media(max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* ── CURRENCY STATUS ── */
+    #currencyStatus { color: var(--accent2); font-size: 0.8rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+<!-- WARNING BANNER (Phase 3: Threshold Alert) -->
+<div id="warnBanner">⚠️ ALERT: Remaining Balance has dropped below 10% of your total salary!</div>
+
+<!-- HEADER -->
+<header>
+  <div>
+    <h1>💰 Cash-Flow</h1>
+    <p>Your personal expense tracker — Sprint 02</p>
+  </div>
+  <div class="header-actions">
+    <span id="currencyStatus">Currency: INR ₹</span>
+    <button id="currencyToggle" onclick="toggleCurrency()">Switch to USD $</button>
+    <button id="downloadBtn" onclick="downloadPDF()">⬇ Download Report</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- SALARY SECTION -->
+  <div class="card">
+    <h2>Set Total Salary</h2>
+    <div class="salary-row">
+      <div class="field">
+        <label for="salaryInput">Monthly Salary</label>
+        <input type="number" id="salaryInput" placeholder="e.g. 50000" min="0" />
+      </div>
+      <button class="btn-primary" onclick="setSalary()">Set Salary</button>
+    </div>
+    <div class="error-msg" id="salaryError"></div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="stat-box salary">
+      <div class="label">Total Salary</div>
+      <div class="value" id="displaySalary">₹0</div>
+    </div>
+    <div class="stat-box expenses">
+      <div class="label">Total Expenses</div>
+      <div class="value" id="displayExpenses">₹0</div>
+    </div>
+    <div class="stat-box balance" id="balanceBox">
+      <div class="label">Remaining Balance</div>
+      <div class="value" id="displayBalance">₹0</div>
+    </div>
+  </div>
+
+  <!-- ADD EXPENSE -->
+  <div class="card">
+    <h2>Add Expense</h2>
+    <div class="expense-row">
+      <div class="field">
+        <label for="expNameInput">Expense Name</label>
+        <input type="text" id="expNameInput" placeholder="e.g. Rent" />
+      </div>
+      <div class="field">
+        <label for="expAmtInput">Amount</label>
+        <input type="number" id="expAmtInput" placeholder="e.g. 8000" min="0" />
+      </div>
+      <button class="btn-primary" onclick="addExpense()">+ Add</button>
+    </div>
+    <div class="error-msg" id="expenseError"></div>
+  </div>
+
+  <!-- TABLE + CHART -->
+  <div class="two-col">
+
+    <!-- EXPENSE LIST -->
+    <div class="card">
+      <h2>Expense List</h2>
+      <div class="table-wrap">
+        <table id="expenseTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Name</th>
+              <th>Amount</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="expenseBody">
+            <tr><td colspan="4" class="empty-msg">No expenses added yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PIE CHART -->
+    <div class="card">
+      <h2>Spending Breakdown</h2>
+      <div class="chart-wrap">
+        <span id="noChartMsg">Add expenses to see your chart.</span>
+        <canvas id="expenseChart" style="display:none;"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+</main>
+
+<script>
+  // ── STATE ──
+  let salary = 0;
+  let expenses = []; // [{id, name, amount}]
+  let chartInstance = null;
+  let currency = 'INR';
+  let exchangeRate = 1; // INR base; fetched for USD
+
+  // ── LOAD FROM LOCALSTORAGE ──
+  function loadState() {
+    const savedSalary = localStorage.getItem('cf_salary');
+    const savedExpenses = localStorage.getItem('cf_expenses');
+    if (savedSalary) salary = parseFloat(savedSalary);
+    if (savedExpenses) expenses = JSON.parse(savedExpenses);
+    renderAll();
+  }
+
+  // ── SAVE TO LOCALSTORAGE ──
+  function saveState() {
+    localStorage.setItem('cf_salary', salary);
+    localStorage.setItem('cf_expenses', JSON.stringify(expenses));
+  }
+
+  // ── SET SALARY ──
+  function setSalary() {
+    const val = document.getElementById('salaryInput').value.trim();
+    document.getElementById('salaryError').textContent = '';
+
+    if (val === '' || isNaN(val)) {
+      document.getElementById('salaryError').textContent = '❌ Please enter a valid salary amount.';
+      return;
+    }
+    if (parseFloat(val) < 0) {
+      document.getElementById('salaryError').textContent = '❌ Salary cannot be negative.';
+      return;
+    }
+
+    salary = parseFloat(val);
+    saveState();
+    renderAll();
+    document.getElementById('salaryInput').value = '';
+  }
+
+  // ── ADD EXPENSE ──
+  function addExpense() {
+    const name = document.getElementById('expNameInput').value.trim();
+    const amt  = document.getElementById('expAmtInput').value.trim();
+    document.getElementById('expenseError').textContent = '';
+
+    if (!name) {
+      document.getElementById('expenseError').textContent = '❌ Expense name cannot be empty.';
+      return;
+    }
+    if (amt === '' || isNaN(amt)) {
+      document.getElementById('expenseError').textContent = '❌ Please enter a valid amount.';
+      return;
+    }
+    if (parseFloat(amt) <= 0) {
+      document.getElementById('expenseError').textContent = '❌ Amount must be greater than zero.';
+      return;
+    }
+
+    expenses.push({ id: Date.now(), name, amount: parseFloat(amt) });
+    saveState();
+    renderAll();
+    document.getElementById('expNameInput').value = '';
+    document.getElementById('expAmtInput').value = '';
+  }
+
+  // ── DELETE EXPENSE ──
+  function deleteExpense(id) {
+    expenses = expenses.filter(e => e.id !== id);
+    saveState();
+    renderAll();
+  }
+
+  // ── CALCULATE ──
+  function totalExpenses() { return expenses.reduce((s, e) => s + e.amount, 0); }
+  function remainingBalance() { return salary - totalExpenses(); }
+
+  // ── FORMAT CURRENCY ──
+  function fmt(amount) {
+    const converted = currency === 'USD' ? amount * exchangeRate : amount;
+    const sym = currency === 'USD' ? '$' : '₹';
+    return sym + converted.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  // ── RENDER ALL ──
+  function renderAll() {
+    renderStats();
+    renderTable();
+    renderChart();
+    checkThreshold();
+  }
+
+  // ── RENDER STATS ──
+  function renderStats() {
+    document.getElementById('displaySalary').textContent   = fmt(salary);
+    document.getElementById('displayExpenses').textContent = fmt(totalExpenses());
+    document.getElementById('displayBalance').textContent  = fmt(remainingBalance());
+  }
+
+  // ── RENDER TABLE ──
+  function renderTable() {
+    const tbody = document.getElementById('expenseBody');
+    if (expenses.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-msg">No expenses added yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = expenses.map((e, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${e.name}</td>
+        <td>${fmt(e.amount)}</td>
+        <td><button class="del-btn" onclick="deleteExpense(${e.id})">🗑 Delete</button></td>
+      </tr>
+    `).join('');
+  }
+
+  // ── RENDER CHART ──
+  function renderChart() {
+    const canvas = document.getElementById('expenseChart');
+    const msg    = document.getElementById('noChartMsg');
+
+    if (expenses.length === 0 || salary === 0) {
+      canvas.style.display = 'none';
+      msg.style.display    = 'block';
+      if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+      return;
+    }
+
+    canvas.style.display = 'block';
+    msg.style.display    = 'none';
+
+    const balance = Math.max(remainingBalance(), 0);
+    const labels  = ['Remaining Balance', 'Total Expenses'];
+    const data    = [balance, totalExpenses()];
+    const colors  = ['#00d4aa', '#f97316'];
+
+    if (chartInstance) {
+      chartInstance.data.datasets[0].data = data;
+      chartInstance.update();
+      return;
+    }
+
+    chartInstance = new Chart(canvas, {
+      type: 'pie',
+      data: {
+        labels,
+        datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: '#0f1117' }]
+      },
+      options: {
+        plugins: {
+          legend: { labels: { color: '#e2e8f0', font: { size: 13 } } }
+        }
+      }
+    });
+  }
+
+  // ── THRESHOLD CHECK (Phase 3) ──
+  function checkThreshold() {
+    const banner    = document.getElementById('warnBanner');
+    const balanceBox = document.getElementById('balanceBox');
+    const balanceVal = document.getElementById('displayBalance');
+
+    if (salary > 0 && remainingBalance() < salary * 0.10) {
+      banner.style.display = 'block';
+      balanceBox.classList.add('low');
+    } else {
+      banner.style.display = 'none';
+      balanceBox.classList.remove('low');
+    }
+  }
+
+  // ── CURRENCY TOGGLE (Phase 3) ──
+  async function toggleCurrency() {
+    const btn = document.getElementById('currencyToggle');
+    const status = document.getElementById('currencyStatus');
+
+    if (currency === 'INR') {
+      btn.textContent = 'Fetching rate…';
+      btn.disabled = true;
+      try {
+        const res  = await fetch('https://api.frankfurter.app/latest?from=INR&to=USD');
+        const data = await res.json();
+        exchangeRate = data.rates.USD;
+        currency = 'USD';
+        btn.textContent = 'Switch to INR ₹';
+        status.textContent = `Currency: USD $ (1 INR = ${exchangeRate.toFixed(5)} USD)`;
+      } catch (err) {
+        btn.textContent = 'Switch to USD $';
+        status.textContent = '⚠️ Could not fetch rate. Try again.';
+      }
+      btn.disabled = false;
+    } else {
+      currency = 'INR';
+      exchangeRate = 1;
+      btn.textContent = 'Switch to USD $';
+      status.textContent = 'Currency: INR ₹';
+    }
+    renderAll();
+  }
+
+  // ── PDF DOWNLOAD (Phase 3) ──
+  function downloadPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    // jsPDF default font supports only basic characters
+    // Use 'Rs.' instead of '₹' and '$' stays fine
+    const sym = currency === 'USD' ? 'USD ' : 'Rs. ';
+    const convert = (n) => {
+      const val = currency === 'USD' ? (n * exchangeRate) : n;
+      return val.toFixed(2);
+    };
+
+    // Date without special characters
+    const now = new Date();
+    const dateStr = now.getDate() + '/' + (now.getMonth()+1) + '/' + now.getFullYear()
+                  + '  ' + now.getHours() + ':' + String(now.getMinutes()).padStart(2,'0');
+
+    // Title
+    doc.setFontSize(20);
+    doc.setTextColor(108, 99, 255);
+    doc.text('Cash-Flow Expense Report', 20, 20);
+
+    // Meta
+    doc.setFontSize(11);
+    doc.setTextColor(60, 60, 60);
+    doc.text('Generated: ' + dateStr, 20, 30);
+    doc.text('Currency: ' + currency, 20, 38);
+
+    doc.setDrawColor(200, 200, 200);
+    doc.line(20, 42, 190, 42);
+
+    // Summary
+    doc.setFontSize(13);
+    doc.setTextColor(0, 0, 0);
+    doc.text('Total Salary:      ' + sym + convert(salary), 20, 52);
+    doc.text('Total Expenses:    ' + sym + convert(totalExpenses()), 20, 62);
+    doc.text('Remaining Balance: ' + sym + convert(remainingBalance()), 20, 72);
+
+    doc.line(20, 78, 190, 78);
+    doc.setFontSize(12);
+    doc.text('Expense Details:', 20, 88);
+
+    if (expenses.length === 0) {
+      doc.setFontSize(11);
+      doc.setTextColor(150, 150, 150);
+      doc.text('No expenses recorded.', 20, 100);
+    } else {
+      let y = 100;
+      expenses.forEach((e, i) => {
+        doc.setFontSize(11);
+        doc.setTextColor(40, 40, 40);
+        doc.text((i + 1) + '. ' + e.name, 22, y);
+        doc.text(sym + convert(e.amount), 150, y);
+        y += 10;
+        if (y > 270) { doc.addPage(); y = 20; }
+      });
+    }
+
+    doc.save('cashflow-report.pdf');
+  }
+
+  // ── ENTER KEY SUPPORT ──
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      if (document.activeElement.id === 'salaryInput') setSalary();
+      if (['expNameInput','expAmtInput'].includes(document.activeElement.id)) addExpense();
+    }
+  });
+
+  // ── INIT ──
+  loadState();
+</script>
+</body>
+</html>
